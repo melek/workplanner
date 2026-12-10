@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Dashboard click binding resolves the right profile (#87).** The README binding now runs `wpl open` in the dashboard pane's directory. Before, it ran in the tmux session's start directory, where `wpl` could find no profile and the click failed with `returned 1`.
+
 ## 1.0.0-beta.12
 
 ### Added

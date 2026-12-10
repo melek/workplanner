@@ -100,10 +100,10 @@ Opened automatically during morning assembly. Uses `fswatch` for live updates (p
 A task with a `url` shows its ref tag underlined (`[PROJ-123]`), or an underlined `↗` when it has no ref. `wpl open t3` opens a task's url in the browser. To open it by clicking the row in the dashboard pane, add this binding to `~/.tmux.conf` (tmux 3.2+, with `set -g mouse on`):
 
 ```
-bind -n MouseDown1Pane if -F '#{m:*bin/dashboard*,#{pane_start_command}}' { select-pane -t = ; run-shell -b "~/.workplanner/bin/wpl open --line #{q:mouse_line}" } { select-pane -t = ; send-keys -M }
+bind -n MouseDown1Pane if -F '#{m:*bin/dashboard*,#{pane_start_command}}' { select-pane -t = ; run-shell -b "cd #{q:pane_current_path} && ~/.workplanner/bin/wpl open --line #{q:mouse_line}" } { select-pane -t = ; send-keys -M }
 ```
 
-In the dashboard pane, a click hands the clicked row to `wpl open --line`, which opens the url of the task on it and does nothing for any other row. In every other pane the binding keeps tmux's default click behaviour. If your config already binds `MouseDown1Pane`, merge its commands into the second block.
+In the dashboard pane, a click hands the clicked row to `wpl open --line`, which opens the url of the task on it and does nothing for any other row. The command runs in the dashboard pane's directory, so `wpl` resolves the same profile the dashboard shows. tmux runs `run-shell` in the session's start directory otherwise, and `run-shell -c` does not expand formats. In every other pane the binding keeps tmux's default click behaviour. If your config already binds `MouseDown1Pane`, merge its commands into the second block.
 
 The binding uses tmux rather than terminal hyperlinks (OSC 8), which not every terminal supports, so it works in any terminal that reports mouse clicks to tmux.
 
