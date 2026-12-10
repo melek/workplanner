@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Clickable task links (#87).** `wpl open <task>` opens a task's `url` in the browser (`--print` prints it instead). On the dashboard, a task with a `url` has its ref tag underlined, or an underlined `↗` when it has no ref. A tmux binding in the README makes a click on that row open the url, through `wpl open --line`, which reads the task ID from the clicked row and stays silent on any other row. tmux handles the click, so it works in terminals without OSC 8 hyperlinks.
+
 ## 1.0.0-beta.11
 
 Ergonomics pass (issue #82), from four weeks of use and three framework reviews (executive-assistant practice, Safety-II/STPA, context engineering).
