@@ -132,6 +132,7 @@ RED = "\033[31m"
 DIM = "\033[2m"
 CYAN = "\033[36m"
 ORANGE = "\033[38;5;203m"
+UNDERLINE = "\033[4m"
 
 STATUS_ICON = {
     "done": f"{GREEN}[x]{RESET}",
@@ -610,13 +611,23 @@ def _task_right(t, idle_periods=None):
     return ""
 
 
+def _ref_tag(t):
+    """The task's ref tag. When the task has a url, the tag is underlined to
+    mark the row as clickable (tmux binding + `wpl open --line`, #87); a task
+    with a url but no ref gets an underlined arrow instead."""
+    ref = t.get("ref")
+    if not t.get("url"):
+        return f" [{ref}]" if ref else ""
+    return f" {UNDERLINE}[{ref}]{RESET}" if ref else f" {UNDERLINE}\u2197{RESET}"
+
+
 def _render_children(lines, children, idle_periods=None):
     for i, child in enumerate(children):
         is_last = (i == len(children) - 1)
         connector = "\u2514\u2500\u2500" if is_last else "\u251c\u2500\u2500"
         c_icon = STATUS_ICON.get(_status_key(child), "?")
         c_title = child["title"]
-        ref_tag = f" [{child.get('ref')}]" if child.get("ref") else ""
+        ref_tag = _ref_tag(child)
         c_right = _task_right(child, idle_periods)
         lines.append(f" {connector} {c_icon}  {child['id']:<5}{c_title}{ref_tag}{c_right}")
 
@@ -721,12 +732,12 @@ def render(session, config=None, idle_periods=None):
                 icon = STATUS_ICON["in_progress"]
             else:
                 icon = STATUS_ICON["pending"]
-            ref_tag = f" [{t.get('ref')}]" if t.get("ref") else ""
+            ref_tag = _ref_tag(t)
             lines.append(f" {icon}  {tid:<4} {t['title']}{ref_tag}")
             _render_children(lines, children, idle_periods)
         else:
             icon = STATUS_ICON.get(_status_key(t), "?")
-            ref_tag = f" [{t.get('ref')}]" if t.get("ref") else ""
+            ref_tag = _ref_tag(t)
             title = t["title"] + ref_tag
             right = _task_right(t, idle_periods)
             lines.append(f" {icon}  {tid:<4} {title}  {right}")

@@ -2856,6 +2856,46 @@ def cmd_authorization(args):
     print(text)
 
 
+_LINE_TASK_ID = re.compile(r"(?<![\w-])t(\d+)(?![\w-])")
+
+
+def _opener():
+    """Platform URL opener. WPL_OPENER overrides it (tests, other platforms)."""
+    override = os.environ.get("WPL_OPENER")
+    if override:
+        return override.split()
+    return ["open"] if sys.platform == "darwin" else ["xdg-open"]
+
+
+def cmd_open(args):
+    """Open a task's url (#87). --line takes a rendered dashboard row, as a
+    tmux mouse binding passes it, and is silent when the row has no task or
+    the task has no url, so a click on any other row does nothing."""
+    session = load_session()
+    if args.line is not None:
+        m = _LINE_TASK_ID.search(args.line)
+        if not m:
+            return
+        idx = int(m.group(1)) - 1
+        tasks = session.get("tasks", [])
+        if idx < 0 or idx >= len(tasks) or not tasks[idx].get("url"):
+            return
+        task = tasks[idx]
+    else:
+        if args.target is None:
+            fail("Give a task (t3 or uid) or --line.")
+        _, task = parse_task_target(args.target, session)
+        if not task.get("url"):
+            fail(f"{args.target} has no url.")
+    url = task["url"]
+    if args.print:
+        print(url)
+        return
+    subprocess.Popen(_opener() + [url], stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     start_new_session=True)
+
+
 def cmd_status(args):
     session = load_session()
     config = load_config()
@@ -3528,6 +3568,13 @@ def build_parser():
 
     sub.add_parser("status", help="Print one-line status.")
 
+    p_open = sub.add_parser("open", help="Open a task's url in the browser (#87).")
+    p_open.add_argument("target", nargs="?", default=None, help="Task (t3 or uid).")
+    p_open.add_argument("--line", default=None,
+                        help="A dashboard row; opens the url of the task on it, silently "
+                             "doing nothing if there is none. For tmux mouse bindings.")
+    p_open.add_argument("--print", action="store_true", help="Print the url instead of opening it.")
+
     sub.add_parser("undo", help="Undo the last state change.")
 
     p_session = sub.add_parser("session", help="Close or reopen today's session (#82).")
@@ -3652,6 +3699,7 @@ DISPATCH = {
     "backlog": cmd_backlog,
     "reckon": cmd_reckon,
     "status": cmd_status,
+    "open": cmd_open,
     "undo": cmd_undo,
     "session": cmd_session,
     "addenda": cmd_addenda,
