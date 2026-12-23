@@ -635,9 +635,8 @@ def render(session, config=None, idle_periods=None):
 
     lines = [header, "\u2500" * 29]
 
-    # Determine protected block insert positions. A position may hold
-    # several blocks, and a position that lands on a sub-task moves to the
-    # next top-level task, since separators render between top-level rows.
+    # Breaks sit in front of top-level tasks (#94): `wpl break` refuses a
+    # sub-task, and a task leaving its place hands its breaks to the next.
     day_breaks = _day_breaks(session, config)
     block_inserts = {}  # task_index -> [break, ...] in start order (#94: stored positions, not guessed)
     for pos, items in breaks.by_position(tasks, day_breaks).items():

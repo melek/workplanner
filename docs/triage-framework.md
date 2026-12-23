@@ -132,10 +132,10 @@ Within each tier, order by: overdue → due-today → due-soon → no date.
 1. Place today's routine breaks with `wpl break routine` (issue #94): from `protected_blocks` in `user.json` and the profile config, each before the first task the person would start at or after its midpoint, doing the tasks in order
 2. Note `session.calendar_events` (from Runbook 8) beside the agenda; they aren't breaks yet
 3. Compute budget:
-   - Available time = (now → EOD) - protected blocks - calendar events
+   - Available time = (now → EOD) - today's breaks still ahead (overlaps counted once)
    - Estimated work = sum of all task `estimate_min` values
 4. If budget < total estimates → flag as **"Over budget by ~Xm"** in agenda output
-5. Tasks flow in order around protected blocks (not clock-pinned)
+5. Tasks flow in order around breaks (not clock-pinned); starting a task next to a break moves the break to the right side of it
 
 ---
 

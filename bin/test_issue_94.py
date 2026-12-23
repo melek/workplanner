@@ -228,6 +228,68 @@ def test_an_unmaterialised_session_still_shows_the_routine_with_the_bug_fixed():
     assert "Care" in rows[0] and "Alpha" in rows[1], rows
 
 
+# --- from review ---
+
+def with_lunch_before(prof, uid):
+    s = _session(prof)
+    s["breaks"] = [{"id": "b1", "label": "Lunch", "start": "12:00", "end": "12:30", "source": "routine", "before": uid}]
+    (prof / "session" / "current-session.json").write_text(json.dumps(s))
+
+
+def test_removing_the_task_a_break_sits_before_keeps_the_break_in_its_place():
+    base, env, prof, _ = setup(eight_tasks(30))
+    with_lunch_before(prof, "t3")
+    _ok(base, env, "remove", "t3")
+    assert _session(prof)["breaks"][0]["before"] == "t4"
+
+
+def test_deferring_that_task_to_the_backlog_does_too():
+    base, env, prof, _ = setup(eight_tasks(30))
+    with_lunch_before(prof, "t3")
+    _ok(base, env, "backlog", "--from", "t3")
+    assert _session(prof)["breaks"][0]["before"] == "t4"
+
+
+def test_moving_the_task_a_break_sits_before_leaves_the_break_in_its_place():
+    base, env, prof, _ = setup(eight_tasks(30))
+    with_lunch_before(prof, "t5")
+    _ok(base, env, "move", "t5", "--to", "t2")
+    assert _session(prof)["breaks"][0]["before"] == "t6"
+
+
+def test_break_list_only_reads():
+    base, env, prof, _ = setup(eight_tasks(30), config={"protected_blocks": [{"label": "Care", "start": "23:58", "end": "23:59"}]})
+    before = (prof / "session" / "current-session.json").read_text()
+    out = _ok(base, env, "break", "list")
+    assert "Care" in out and (prof / "session" / "current-session.json").read_text() == before
+
+
+def test_a_break_cant_go_before_a_sub_task():
+    tasks = eight_tasks(30)
+    tasks[3]["parent"] = 2
+    base, env, prof, _ = setup(tasks)
+    rc, out, err = _run(base, env, "break", "add", "Lunch", "--at", "12:00", "--for", "30m", "--before", "t4")
+    assert rc != 0 and "sub-task" in (out + err)
+
+
+def test_iso_task_times_still_count():
+    tasks = [task("a", "A", "done", started_at="2026-12-22T15:40:00", finished_at="2026-12-22T16:00:00"), task("b", "B")]
+    assert br.place(tasks, "10:00", "12:00", m("17:00")) == "a"
+
+
+def test_a_taken_break_without_a_time_just_ended_before_the_next_unfinished_task():
+    now = datetime.now(timezone.utc)
+    if now.hour < 1:
+        print("  (skipped near midnight)")
+        return
+    tasks = [task("t1", "One", "done", finished_at=hm(now - timedelta(minutes=40))),
+             task("t2", "Two", "done", finished_at=hm(now - timedelta(minutes=20))), task("t3", "Three"), task("t4", "Four")]
+    base, env, prof, _ = setup(tasks)
+    _ok(base, env, "break", "add", "Break", "--for", "15m", "--taken")
+    b = _session(prof)["breaks"][0]
+    assert b["before"] == "t3" and b["end"] == hm(now) and b["source"] == "taken"
+
+
 if __name__ == "__main__":
     failed = 0
     for name, fn in list(globals().items()):

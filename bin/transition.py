@@ -1950,6 +1950,7 @@ def cmd_move(args):
     # Pop from source, then insert at dest (the desired final position).
     # No dest adjustment needed — parse_position returns the target index
     # the user wants the task to land at.
+    breaks.task_leaving(session.get("breaks", []), tasks, task.get("uid"))
     refs = parent_refs(tasks)
     moved = tasks.pop(source)
     dest = min(dest, len(tasks))
@@ -2001,6 +2002,7 @@ def cmd_remove(args):
 
     title = task["title"]
     removed_snapshot = dict(task)
+    breaks.task_leaving(session.get("breaks", []), tasks, task.get("uid"))
     refs = parent_refs(tasks)
     tasks.pop(target)
     reindex_parents(tasks, refs)
@@ -2221,6 +2223,7 @@ def _move_task_to_backlog(session, idx, target_date=None, not_before=None, deadl
     # Remove from session
     cur_idx = session.get("current_task_index")
     refs = parent_refs(tasks)
+    breaks.task_leaving(session.get("breaks", []), tasks, tasks[idx].get("uid"))
     tasks.pop(idx)
     reindex_parents(tasks, refs)
     if cur_idx is not None:
@@ -3416,7 +3419,10 @@ def _break_position(session, args, start, end):
     if getattr(args, "end", False):
         return None
     if getattr(args, "before", None):
-        return parse_task_target(args.before, session)[1].get("uid")
+        uid = parse_task_target(args.before, session)[1].get("uid")
+        if uid not in [t.get("uid") for t in breaks.top_level(tasks)]:
+            fail("--before needs a top-level task (a sub-task sits under its parent).")
+        return uid
     if getattr(args, "after", None):
         uid = parse_task_target(args.after, session)[1].get("uid")
         tops = [t.get("uid") for t in breaks.top_level(tasks)]
@@ -3447,8 +3453,10 @@ def cmd_break(args):
     tasks = session.get("tasks", [])
     action = args.break_action or "list"
     if action == "list":
-        bs = _session_breaks(session)
-        save_session(session, undo=False)
+        bs = session.get("breaks")
+        if bs is None:  # not placed yet: show where the routine would go, without writing it
+            bs = []
+            breaks.materialise(bs, tasks, _todays_routine(), _now_min())
         print("\n".join(_break_line(b, tasks) for b in sorted(bs, key=lambda b: b["start"])) or "No breaks today.")
         return
     if action == "routine":
@@ -3464,7 +3472,10 @@ def cmd_break(args):
         emit_mutation("break", session, config=load_config(), human_line=human)
         return
     if action == "add":
-        start = args.at or now_hhmm()
+        if args.taken and not args.at and args.minutes:
+            start = breaks.fmt(_now_min() - args.minutes)  # "I just took my break": it ended now
+        else:
+            start = args.at or now_hhmm()
         smin = breaks.hhmm(start)
         end = breaks.fmt(smin + (args.minutes if args.minutes else breaks.hhmm(args.until) - smin))
         if breaks.hhmm(end) <= smin:
@@ -3472,7 +3483,8 @@ def cmd_break(args):
         bs = _session_breaks(session)
         b = {"id": breaks.new_id(bs), "label": args.label, "start": start, "end": end,
              "source": "taken" if args.taken else "added",
-             "before": _break_position(session, args, start, end)}
+             "before": (breaks.first_unfinished(tasks) if args.taken and not (args.before or args.after or args.end)
+                        else _break_position(session, args, start, end))}
         if args.emoji:
             b["emoji"] = args.emoji
         bs.append(b)

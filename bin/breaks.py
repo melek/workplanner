@@ -22,9 +22,15 @@ DONE = ("done", "dropped", "deferred")
 
 
 def hhmm(s) -> int | None:
+    """Minutes since midnight from HH:MM, or from an ISO 8601 time (older sessions store those)."""
+    if not s:
+        return None
+    s = str(s)
+    if "T" in s:
+        s = s.split("T", 1)[1][:5]
     try:
-        h, m = str(s).split(":")
-        return int(h) * 60 + int(m)
+        h, m = s.split(":")[:2]
+        return int(h) * 60 + int(m[:2])
     except (ValueError, AttributeError):
         return None
 
@@ -123,6 +129,26 @@ def reposition(breaks: list, tasks: list, started_uid: str, now_min: int) -> lis
             moved.append((b.get("id"), b.get("before"), want))
             b["before"] = want
     return moved
+
+
+def task_leaving(breaks: list, tasks: list, uid: str) -> None:
+    """Call before a task leaves its place (removed, moved, sent to the backlog): a break in front of it
+    stays in its slot, in front of the next top-level task."""
+    tops = [t.get("uid") for t in top_level(tasks)]
+    if uid not in tops:
+        return
+    i = tops.index(uid)
+    nxt = tops[i + 1] if i + 1 < len(tops) else None
+    for b in breaks:
+        if b.get("before") == uid:
+            b["before"] = nxt
+
+
+def first_unfinished(tasks: list) -> str | None:
+    for t in top_level(tasks):
+        if t.get("status") not in DONE:
+            return t.get("uid")
+    return None
 
 
 def by_position(tasks: list, breaks: list) -> dict:
