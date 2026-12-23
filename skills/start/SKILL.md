@@ -399,7 +399,7 @@ Apply the triage framework from `${CLAUDE_PLUGIN_ROOT}/docs/triage-framework.md`
    The read-only surfacing is not a demotion of the carryover's importance — it's an acknowledgment that a fresh `defer_reason` from <24h ago is already the sweep's answer to "does this still matter?".
 5. **Filter** — Always: critical, high, overdue, due-today. Medium if budget allows. Cap at `config.triage.filter.task_cap` (default: 10) tasks.
 6. **Order** — Per `config.triage.ordering` (default: critical → high → medium → focus). Carryover ordered by its assigned tier, not auto-first.
-7. **Time structure** — Insert `config.protected_blocks` + `session.calendar_events`. Compute budget.
+7. **Time structure** — Note `session.calendar_events` beside the agenda (they aren't breaks yet; issue #94 "Later"). Breaks from the routine are placed in Step 4, once the tasks are written. Compute budget.
 
 After triage, **clear `session.inbox_items[]`** to keep session lean. Set checkpoint to `agenda_built`.
 
@@ -407,15 +407,16 @@ After triage, **clear `session.inbox_items[]`** to keep session lean. Set checkp
 
 1. Write `session.tasks[]` to state (atomic write)
 2. Set first pending task to `in_progress`, set `current_task_index`
-3. Mark the handoffs read in Step 0.25 as reviewed:
+3. Place today's breaks (issue #94): `wpl break routine` puts the routine (`protected_blocks` in `user.json` and in the profile config, for today's weekday) where the person would reach each break doing the tasks in order from now. Check the placement against the agenda and move one with `wpl break move b<N> --after t<N>` if your read of the day says otherwise. Breaks are for the person to observe, not tasks: never check them off.
+4. Mark the handoffs read in Step 0.25 as reviewed:
    ```bash
    python3 "${CLAUDE_PLUGIN_ROOT}/bin/handoff.py" mark-reviewed
    ```
-4. Re-render the dashboard:
+5. Re-render the dashboard:
    ```bash
    python3 "${CLAUDE_PLUGIN_ROOT}/bin/render_dashboard.py"
    ```
-5. Output the agenda:
+6. Output the agenda:
 
 ```
 Morning Assembly — Fri 13 Mar, W11
@@ -475,7 +476,15 @@ wpl switch t4
 wpl switch t4 --no-pause          # keep previous task in_progress (parallel work)
 wpl backlog "Future task" --est 30 --target next-week
 wpl status
+wpl break list                    # today's breaks
+wpl break add "Break" --at 10:05 --for 15m --before t3 --taken   # "I just took my break"
+wpl break add "Break" --at 14:30 --for 15m --after t4            # "remind me around 2:30"
+wpl break move b2 --after t6      # "I'd like to get through t6 first"
+wpl break move b1 --at 12:24      # "I'm only now stepping out to lunch"
+wpl break remove b2
 ```
+
+**Breaks (issue #94).** Breaks are things to observe in the list (a lunch, a care routine, a short pause), each with its own time and a place among the tasks. Starting a task directly above or below a break moves the break to the side its midpoint says, automatically. Otherwise breaks stay put unless the person brings them up: add, move or remove them when they do, and never ask whether a break was taken. Adding a task doesn't move breaks; if a new task belongs on the other side of one (say a call during lunch), place it with `wpl move`.
 
 **Parent/child for project work.** When a task rolls up several related sub-steps that share context and a single gate (an RSM milestone, a PR checklist, an incident response), create a parent and add the sub-steps with `--parent <id>` rather than as flat siblings. The dashboard renders them as a tree. Flat siblings still read better for a normal day's mixed-topic agenda.
 

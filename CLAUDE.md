@@ -39,6 +39,7 @@ Track bugs and features via **GitHub Issues** (https://github.com/melek/workplan
 
 - `.claude-plugin/plugin.json` — Plugin manifest with SessionStart hook
 - `skills/*/SKILL.md` — Eight skills: start, eod, pickup, dispatch, pre-plan, horizon, freeze, worksheet
+- `bin/breaks.py` — Breaks in the day's list (#94): routine merging, placement, the repositioning rule on start, budget minutes. Pure functions; `wpl break` and the dashboard use them (tests: `bin/test_issue_94.py`)
 - `bin/worksheet.py` — Worksheets: builds, serves and advances a task's round-by-round page from its `worksheet.json` (tests: `bin/test_issue_92.py`)
 - `bin/transition.py` — The state machine CLI (`wpl`). Single mutation interface.
 - `bin/render_dashboard.py` — Renders dashboard from session JSON

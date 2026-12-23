@@ -129,8 +129,8 @@ Within each tier, order by: overdue → due-today → due-soon → no date.
 
 ## Step 5: Insert Time Structure
 
-1. Insert `config.protected_blocks` at their fixed times
-2. Insert `session.calendar_events` as protected blocks (from Runbook 8)
+1. Place today's routine breaks with `wpl break routine` (issue #94): from `protected_blocks` in `user.json` and the profile config, each before the first task the person would start at or after its midpoint, doing the tasks in order
+2. Note `session.calendar_events` (from Runbook 8) beside the agenda; they aren't breaks yet
 3. Compute budget:
    - Available time = (now → EOD) - protected blocks - calendar events
    - Estimated work = sum of all task `estimate_min` values

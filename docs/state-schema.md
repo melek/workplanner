@@ -32,7 +32,8 @@ Source of truth for all session state. If the JSON and any derived artifacts (ma
 | `sweep_since` | `string` (ISO 8601) \| null | no | Cutoff timestamp for inbox sweep. Computed from previous session's EOD or yesterday 08:00. |
 | `inbox_items` | `array` | no | Raw captured items from inbox sweep. Cleared after `agenda_built`. See inbox item schema. |
 | `headlines` | `array` of `string` | no | FYI items for agenda header (from digest + low-signal sources). |
-| `calendar_events` | `array` | no | Today's calendar events (inserted as protected blocks during agenda build). |
+| `calendar_events` | `array` | no | Today's calendar events, shown beside the agenda. Not read by `bin/` (issue #94, "Later"). |
+| `breaks` | `array` | no | Today's breaks (issue #94): `{id, label, start, end, emoji?, source, before}`. `source` is `routine` (placed from `protected_blocks` by `wpl break routine`), `added` or `taken`; `before` is the uid of the top-level task the break sits in front of, or `null` for the end. Absent until a break command or a task start first touches it; until then the dashboard shows today's routine placed by the same rule, without writing it. |
 
 ### Checkpoint values
 
@@ -133,6 +134,7 @@ Created during first-run setup. Persists across sessions.
 | `protected_blocks[].start` | `string` (HH:MM) | yes | Block start time. |
 | `protected_blocks[].end` | `string` (HH:MM) | yes | Block end time. |
 | `protected_blocks[].emoji` | `string` | no | Emoji displayed alongside the block. |
+| `protected_blocks[].days` | `array` of `string` | no | Weekdays it applies on (`mon` … `sun`). Absent: every day a session is started, weekends included. |
 | `linear_user_id` | `string` (UUID) | yes | The user's Linear account UUID. |
 | `linear_teams` | `array` of `string` | yes | Linear team identifiers, e.g. `["PROJ", "TEAM"]`. |
 | `slack_channel_ids` | `object` | no | Map of channel names to Slack channel IDs. |
@@ -388,6 +390,7 @@ Cross-profile identity and preferences. Created during first-run setup.
 | `non_workday_profile` | string \| null | no | Profile to auto-select on non-workdays. If null, `default_profile` is used. |
 | `workday_schedule` | object | no | Day-of-week to boolean. Used by `/start` for automatic profile selection when multiple profiles exist. |
 | `tmux_recommended` | boolean | no | Whether tmux setup was offered/accepted during setup |
+| `protected_blocks` | array | no | The person's own routine, same shape as a profile's `protected_blocks`. Applies in every profile; a profile entry with the same `label` replaces it there (issue #94). |
 
 Profile configs inherit `timezone` and `eod_target` from user.json unless they define their own.
 

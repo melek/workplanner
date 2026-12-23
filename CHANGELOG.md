@@ -4,10 +4,13 @@
 
 ### Added
 
+- **Breaks as list items (#94).** Today's breaks are stored in the session (`session.breaks`), each with its own time and a place among the tasks, and the dashboard shows them where they are instead of guessing a position at every render. Starting a task directly above or below a break moves the break to the side its midpoint says, so a lunch hops past tasks started before it and stays put after. `wpl break routine` places the routine at morning assembly; `wpl break list | add | move | remove` handles one-off breaks, taken breaks (`--taken`) and corrections. Routines can live in `user.json` (every profile) as well as a profile's config, with optional `days`; a profile entry wins over the user's by label. Breaks ahead come off the budget, overlaps counted once.
+
 - **Worksheets (#92).** `/workplanner:worksheet` and `bin/worksheet.py` present a pre-planned task as rounds on a local page. The person answers a round (choices with a preselected recommendation, editable drafts, ready and confirm ticks, notes) and sends it; Claude's rounds open as a plan to annotate and approve with Go ahead, and notes reach Claude while it works. Claude edits only `worksheet.json`, which is checked on every build, and drives the page with `new`, `wait`, `status`, `next`, `actions` (the ticked steps with the person's final wording, as JSON) and `close` (a read-only copy). Review-style steps can carry a severity, links and collapsible raw text. Answers left at their preselected default are flagged on the page and in `wait`, and a high-severity step doesn't preselect its recommendation, so a round can't be clicked through. `/pickup` offers a worksheet when a task's steps need the person along the way. Every send card has a "Message for Claude" box for anything that isn't about one step. Served on 127.0.0.1 with Host/Origin checks and a lock while Claude works; Python standard library only.
 
 ### Fixed
 
+- **A past break no longer lands after work done after it (#94).** Placement used only recorded start times, so tasks finished in the afternoon without a recorded start showed above a morning break. Finish times count now.
 - **Dashboard click binding resolves the right profile (#87).** The README binding now runs `wpl open` in the dashboard pane's directory. Before, it ran in the tmux session's start directory, where `wpl` could find no profile and the click failed with `returned 1`.
 
 ## 1.0.0-beta.12
