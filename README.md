@@ -28,7 +28,7 @@ claude plugin add .    # from the repo root
 
 ### Skills
 
-Seven skills handle distinct phases of the day:
+Eight skills handle distinct phases of the day:
 
 ```
 /workplanner:start      # Morning assembly — inbox sweep, triage, agenda build
@@ -38,7 +38,10 @@ Seven skills handle distinct phases of the day:
 /workplanner:dispatch   # Hand off a task to a new tmux session
 /workplanner:horizon    # Review and manage the backlog
 /workplanner:freeze     # Save/restore tmux sessions across reboots
+/workplanner:worksheet  # Present a pre-planned task as rounds on a local page
 ```
+
+**Worksheets** turn a pre-planned task into a local page laid out as rounds. In your rounds you pick options, edit drafts, tick what may go ahead and leave notes, then send the round from the page; in Claude's rounds you review its plan, press Go ahead, and can send notes while it works. Claude edits only a small spec file (`worksheet.json`) and drives the page with `bin/worksheet.py` (`new`, `wait`, `status`, `next`, `actions`, `close`). It is served on 127.0.0.1 only, uses no external assets, and a closed worksheet is a read-only file. Example spec: [`docs/examples/worksheet-example.json`](docs/examples/worksheet-example.json).
 
 ### CLI
 
