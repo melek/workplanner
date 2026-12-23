@@ -126,6 +126,27 @@ def test_review_cards_show_severity_links_and_raw_text():
     assert 'class="sev high"' in page and 'href="https://example.com/t/1"' in page and "Raw input" in page
 
 
+def test_a_high_severity_step_shows_its_recommendation_without_choosing_it():
+    s = spec()
+    s["rounds"][0]["steps"][0]["severity"] = "high"
+    d = folder(s)
+    ws.build(d)
+    page = (d / "WORKSHEET.html").read_text()
+    assert "<em>Recommended</em>" in page and 'data-label="Both" checked' not in page
+    assert "scope = (no answer)" in ws.answers(d, 1)
+
+
+def test_untouched_defaults_are_marked_and_reported():
+    d = folder()
+    ws.build(d)
+    assert 'class="untouched"' in (d / "WORKSHEET.html").read_text()
+    assert "scope = Both (default, not changed)" in ws.answers(d, 1)
+    (d / "state.json").write_text(json.dumps({"scope__0": True, "scope__1": False, "_touched_scope": True}))
+    ws.build(d)
+    assert 'class="untouched"' not in (d / "WORKSHEET.html").read_text()
+    assert "scope = Both" in ws.answers(d, 1) and "default, not changed" not in ws.answers(d, 1)
+
+
 # --- the cycle ---
 
 def test_next_records_the_result_and_opens_the_next_round():
@@ -138,6 +159,21 @@ def test_next_records_the_result_and_opens_the_next_round():
     assert p["now"] == 2 and p["started"] is False and p["done"]["1"].startswith("Scope: both")
     assert not (d / "LOCK").exists() and not (d / "STATUS").exists()
     assert "Go ahead with round 2" in (d / "WORKSHEET.html").read_text()
+
+
+def test_next_with_a_broken_spec_changes_nothing():
+    d = folder()
+    ws.build(d)
+    bad = spec()
+    bad["rounds"][1]["steps"][0]["id"] = "scope"  # clashes with round 1
+    (d / "worksheet.json").write_text(json.dumps(bad))
+    try:
+        ws.next_round(d, "r1")
+    except ws.SpecError:
+        pass
+    else:
+        raise AssertionError("no SpecError")
+    assert ws.progress(d)["now"] == 1 and ws.progress(d)["done"] == {}
 
 
 def test_finishing_the_last_round_clears_the_status():

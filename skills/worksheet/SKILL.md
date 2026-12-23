@@ -30,7 +30,9 @@ A worksheet is a local page for one task, laid out as rounds. In the person's ro
 - **Sending a round is the person's go** for what that round's `sends` text says, including posts on steps they ticked Ready. Say exactly what it covers. Nothing else is approved by it.
 - **Drafts that depend on a round's answers go in the next round,** written after it's sent, not as its last card.
 - **Notes are messages.** A note on any step, or sent while Claude works, counts the same as a message in chat: read it before acting, and answer it on the page in the next round if it raises a question.
-- **Recommend, don't decide.** Preselect a recommended option with `rec`; leave `rec` out when the answer must be the person's own. Use `confirm` for a tick the round can't be sent without ("I read the diff"), `ready` for an optional approval of an action.
+- **Recommend, don't decide.** A `rec` is preselected and marked; the page flags every answer still at its untouched default ("default, not changed"), and so does `wait`, so a clicked-through round is visible. Leave `rec` out when the answer must be the person's own. On a `severity: high` step the recommendation is shown but not preselected: the person has to choose. Use high only for steps that need a deliberate answer.
+- **Severity is for review worksheets,** where Claude judged a set of items and only some need the person: it orders their attention. A step-by-step task rarely needs it.
+- **Ticks.** `confirm` is a tick the round can't be sent without ("I read the diff"); `ready` is an optional approval of an action.
 - **Check before you write it down.** Every fact on the page is checked against its source first; if it isn't, the step says so.
 - **Plain language.** Short, concrete step titles; no slogans.
 - **Local.** Keep the folder with the task's data; if it holds anything sensitive, keep it out of version control.

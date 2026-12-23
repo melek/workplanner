@@ -24,6 +24,8 @@ Spec (worksheet.json): {"title", "intro", "footer", "rounds": [round, ...]}, Mar
           "details"?: [{"summary","text"}]}
   field: {"choice": id, "q", "options": [...], "rec"?} | {"draft": id, "label", "text", "copy"?: "plain"|"rich"}
          | {"line": id, "label", "value"?}
+A choice's "rec" is preselected and marked, and answers left at their untouched default are flagged on the
+page and in `wait`; on a severity "high" step the recommendation is shown but not preselected.
 Sending a round is the person's approval for what its "sends" text says. Drafts that depend on a round's
 answers belong in the next round. Notes on any step are messages to the assistant: read them first.
 """
@@ -213,19 +215,31 @@ def md_block(text: str) -> str:
 
 # --- rendering --------------------------------------------------------------------------------------
 
-def _field(f: dict, st: dict, closed: bool) -> str:
+def _preselect(f: dict, high: bool):
+    """The recommendation stands in for an answer, except on a high-severity step: there the person chooses."""
+    return None if high else f.get("rec")
+
+
+def _untouched(fid: str, st: dict) -> bool:
+    return not st.get(f"_touched_{fid}")
+
+
+def _field(f: dict, st: dict, closed: bool, high: bool = False) -> str:
     kind = field_kind(f)
     fid = f[kind]
     dis = " disabled" if closed else ""
     if kind == "choice":
-        rows = ""
+        rows, pre = "", _preselect(f, high)
+        saved = any(f"{fid}__{j}" in st for j in range(len(f["options"])))
         for i, o in enumerate(f["options"]):
             rid = f"{fid}__{i}"
-            on = st[rid] if rid in st else (o == f.get("rec") and not any(f"{fid}__{j}" in st for j in range(len(f["options"]))))
+            on = st[rid] if rid in st else (o == pre and not saved)
             rec = " <em>Recommended</em>" if o == f.get("rec") else ""
             rows += (f'<label class="opt"><input{dis} type="radio" name="{E(fid)}" id="{E(rid)}" data-label="{E(o)}"'
                      f'{" checked" if on else ""}><span>{md(o)}{rec}</span></label>')
-        return f'<fieldset class="choice" data-field="{E(fid)}"><legend>{md(f["q"])}</legend>{rows}</fieldset>'
+        mark = ('<span class="untouched">default, not changed</span>'
+                if pre and _untouched(fid, st) and not closed else "")
+        return f'<fieldset class="choice" data-field="{E(fid)}"><legend>{md(f["q"])}{mark}</legend>{rows}</fieldset>'
     if kind == "line":
         val = st.get(fid, f.get("value", ""))
         return (f'<label class="flab" for="{E(fid)}">{md(f["label"])}</label>'
@@ -265,7 +279,7 @@ def _step(num: int, s: dict, st: dict, closed: bool) -> str:
     return (f'<section id="sec-{E(sid)}" data-step="{E(sid)}"{f" class={chr(34)}sev-{sev}{chr(34)}" if sev else ""}>'
             f'<h2><span class="n">{num}</span>{E(s["title"])}{badge}</h2>'
             + (f'<div class="meta">{" · ".join(meta)}</div>' if meta else "")
-            + f'<div class="why">{md_block(s.get("why", ""))}</div>{"".join(_field(f, st, closed) for f in s.get("fields", []))}'
+            + f'<div class="why">{md_block(s.get("why", ""))}</div>{"".join(_field(f, st, closed, sev == "high") for f in s.get("fields", []))}'
             f'{raw}{ticks}{note_html}</section>')
 
 
@@ -349,6 +363,7 @@ def read_status(d: Path) -> dict | None:
 def next_round(d: Path, result: str) -> Path:
     """Record the open round's result and open the next one (an assistant round opens as a plan)."""
     d = Path(d)
+    load(d)  # a spec that doesn't check out changes nothing, not even the round counter
     p = progress(d)
     p["done"][str(p["now"])] = result
     p["now"] += 1
@@ -367,14 +382,15 @@ def _round(d: Path, rnd: int) -> dict:
 
 
 def _values(step: dict, st: dict) -> dict:
-    out = {}
+    out, high = {}, step.get("severity") == "high"
     for f in step.get("fields", []):
         kind = field_kind(f)
         fid = f[kind]
         if kind == "choice":
             picked = [o for i, o in enumerate(f["options"]) if st.get(f"{fid}__{i}")]
+            pre = _preselect(f, high)
             if not picked and not any(f"{fid}__{i}" in st for i in range(len(f["options"]))):
-                picked = [f["rec"]] if f.get("rec") else []
+                picked = [pre] if pre else []
             out[fid] = picked[0] if picked else None
         elif kind == "line":
             out[fid] = st.get(fid, f.get("value", ""))
@@ -388,8 +404,14 @@ def answers(d: Path, rnd: int) -> str:
     st, lines = state(d), []
     for step in _round(d, rnd)["steps"]:
         got = []
+        defaults = {f["choice"] for f in step.get("fields", []) if "choice" in f
+                    and _preselect(f, step.get("severity") == "high") and _untouched(f["choice"], st)}
         for fid, v in _values(step, st).items():
-            got.append(f"{fid}:\n{v}" if "\n" in str(v) or len(str(v)) > 80 else f"{fid} = {v if v is not None else '(no answer)'}")
+            if "\n" in str(v) or len(str(v)) > 80:
+                got.append(f"{fid}:\n{v}")
+            else:
+                shown = v if v is not None else "(no answer)"
+                got.append(f"{fid} = {shown}" + (" (default, not changed)" if fid in defaults and v is not None else ""))
         for key in ("confirm", "ready"):
             if step.get(key):
                 got.append(("TICKED" if st.get(f"{step['id']}_{key}") else "not ticked") + f" ({key})")
@@ -563,7 +585,7 @@ section.sev-high{border-left:4px solid var(--high)}section.sev-medium{border-lef
 .meta{color:var(--muted);font-size:13px;margin:-2px 0 6px}.owner{font-weight:600}
 h2{font-size:17px;margin:0 0 6px;display:flex;gap:10px;align-items:center}.n{background:var(--accent);color:#fff;border-radius:12px;min-width:24px;height:24px;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;font-size:13px;flex:none}
 .why p,.md p{margin:6px 0}.why ul,.why ol,.md ul,.md ol{margin:6px 0;padding-left:20px}table{border-collapse:collapse;margin:8px 0}td,th{border:1px solid var(--line);padding:4px 8px;text-align:left;font-size:14px}
-.choice{border:0;padding:0;margin:10px 0 0}.choice legend{background:var(--hl);padding:3px 8px;border-radius:4px;font-weight:600;margin-bottom:6px}
+.untouched{font-size:12px;font-weight:600;color:var(--medium);border:1px dashed var(--medium);border-radius:4px;padding:0 6px;margin-left:8px}.choice{border:0;padding:0;margin:10px 0 0}.choice legend{background:var(--hl);padding:3px 8px;border-radius:4px;font-weight:600;margin-bottom:6px}
 .opt{display:flex;gap:8px;padding:4px 0;cursor:pointer}.opt input{margin-top:5px;flex:none}.opt em{font-style:normal;font-size:12px;color:var(--ok);border:1px solid var(--ok);border-radius:4px;padding:0 5px;margin-left:4px}
 .flab{display:block;font-size:13px;color:var(--muted);margin:12px 0 2px}textarea,input.line{width:100%;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;margin-top:4px;font:14px/1.5 inherit;font-family:inherit}textarea{resize:vertical;overflow:hidden}
 .md{border:1px solid var(--line);border-radius:6px;padding:6px 12px;background:var(--card);margin-top:4px}
@@ -584,7 +606,7 @@ const $$=(q,r=document)=>[...r.querySelectorAll(q)];const FIELDS='input[id],text
 const cur=document.querySelector('.round.now'),saved=document.getElementById('saved'),send=document.getElementById('send');
 const isCheck=i=>i.type==='checkbox'||i.type==='radio';let timer=null,pending=Promise.resolve();
 const grow=t=>{t.style.height='auto';t.style.height=(t.scrollHeight+2)+'px'};
-const collect=()=>{const s={};if(cur)$$(FIELDS,cur).forEach(i=>s[i.id]=isCheck(i)?i.checked:i.value);return s};
+const touched={};const collect=()=>{const s={};if(cur)$$(FIELDS,cur).forEach(i=>s[i.id]=isCheck(i)?i.checked:i.value);Object.keys(touched).forEach(k=>s['_touched_'+k]=true);return s};
 function missing(){if(!cur)return [];const m=[];$$('section',cur).forEach(s=>{const n=s.querySelector('.n').textContent;
  if($$('.choice',s).some(c=>!c.querySelector('input:checked'))||$$('.confirm input',s).some(c=>!c.checked))m.push(n)});return m}
 const isNotes=send&&'notes' in send.dataset,notes=()=>cur?$$('.note textarea',cur).map(n=>n.value.trim()).join('\n'):'';let sentNotes='';
@@ -600,7 +622,7 @@ async function copy(b,t,r){try{if(r)await navigator.clipboard.write([new Clipboa
 (async()=>{
 $$('.round:not(.now) input,.round:not(.now) textarea').forEach(i=>i.disabled=true);
 $$('.note').forEach(d=>{if(d.querySelector('textarea')?.value.trim())d.open=true});$$('textarea').forEach(grow);$$('details').forEach(d=>d.addEventListener('toggle',()=>$$('textarea',d).forEach(grow)));
-if(cur)$$(FIELDS,cur).forEach(i=>i.addEventListener(isCheck(i)?'change':'input',()=>{if(i.tagName==='TEXTAREA')grow(i);clearTimeout(timer);timer=setTimeout(()=>{pending=save()},300);render()}));
+if(cur)$$(FIELDS,cur).forEach(i=>i.addEventListener(isCheck(i)?'change':'input',()=>{if(i.tagName==='TEXTAREA')grow(i);const fs=i.closest('.choice');if(fs){touched[fs.dataset.field]=1;const u=fs.querySelector('.untouched');if(u)u.style.display='none'}clearTimeout(timer);timer=setTimeout(()=>{pending=save()},300);render()}));
 $$('.copy').forEach(b=>b.onclick=()=>copy(b,document.getElementById(b.dataset.for).value,'rich' in b.dataset));
 $$('.bar a').forEach(a=>a.onclick=()=>{document.querySelector(a.getAttribute('href')).open=true});
 if(isNotes)send.onclick=async()=>{clearTimeout(timer);await pending;const n=notes();if(!await save())return;try{if(!(await post('/send',{round:NOW,notes:true})).ok)throw 0;sentNotes=n;flash(send,'Sent')}catch(e){saved.textContent='Not sent'}render()};
