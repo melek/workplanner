@@ -38,7 +38,8 @@ Track bugs and features via **GitHub Issues** (https://github.com/melek/workplan
 ### Plugin structure
 
 - `.claude-plugin/plugin.json` — Plugin manifest with SessionStart hook
-- `skills/*/SKILL.md` — Seven skills: start, eod, pickup, dispatch, pre-plan, horizon, freeze
+- `skills/*/SKILL.md` — Eight skills: start, eod, pickup, dispatch, pre-plan, horizon, freeze, worksheet
+- `bin/worksheet.py` — Worksheets: builds, serves and advances a task's round-by-round page from its `worksheet.json` (tests: `bin/test_issue_92.py`)
 - `bin/transition.py` — The state machine CLI (`wpl`). Single mutation interface.
 - `bin/render_dashboard.py` — Renders dashboard from session JSON
 - `bin/dashboard_tui.py` — Curses TUI for tmux dashboard pane

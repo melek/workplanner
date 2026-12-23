@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- **Worksheets (#92).** `/workplanner:worksheet` and `bin/worksheet.py` present a pre-planned task as rounds on a local page. The person answers a round (choices with a preselected recommendation, editable drafts, ready and confirm ticks, notes) and sends it; Claude's rounds open as a plan to annotate and approve with Go ahead, and notes reach Claude while it works. Claude edits only `worksheet.json`, which is checked on every build, and drives the page with `new`, `wait`, `status`, `next`, `actions` (the ticked steps with the person's final wording, as JSON) and `close` (a read-only copy). Review-style steps can carry a severity, links and collapsible raw text. Served on 127.0.0.1 with Host/Origin checks and a lock while Claude works; Python standard library only.
+
 ### Fixed
 
 - **Dashboard click binding resolves the right profile (#87).** The README binding now runs `wpl open` in the dashboard pane's directory. Before, it ran in the tmux session's start directory, where `wpl` could find no profile and the click failed with `returned 1`.
