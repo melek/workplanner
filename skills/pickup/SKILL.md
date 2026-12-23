@@ -117,6 +117,8 @@ Present a summary:
 
 Then ask: "Ready to start, or want to adjust the approach?" A yes to this covers the plan's local, reversible steps. The items under **Needs its own yes** still need their own yes, each when you reach it (issue #82).
 
+**Breaks.** Starting the task (`wpl switch`) may shift an adjacent break to the other side of it; the output says so. See "Breaks" in `/workplanner:start` for how to handle breaks the person mentions.
+
 **Offer a worksheet when it fits.** If the approach has ordered steps that need the user's decisions, edits or approval along the way (decide, then build, then review, then publish), add one line offering to run it as an ergonomic worksheet instead of a back-and-forth in chat: a local page laid out as rounds that they answer and send (`/workplanner:worksheet`, issue #92). Only offer; start one only if they say so.
 
 ## Notes

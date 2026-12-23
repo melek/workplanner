@@ -28,6 +28,7 @@ WPL_ROOT = Path(os.environ["WPL_ROOT"]) if os.environ.get("WPL_ROOT") else Path.
 # from issue #16: the parent `wpl` invocation may have resolved profile A via
 # cwd, but if we read `active` here we render dashboard for profile B.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import breaks  # noqa: E402  (issue #94)
 try:
     from transition import (  # noqa: E402
         resolve_profile_root as _transition_resolve_profile_root,
@@ -497,81 +498,35 @@ def _render_alerts(events, session=None, idle_periods=None):
     return lines
 
 
-# ── Protected blocks ─────────────────────────────────────────────────
+# ── Breaks (issue #94; placement and budget live in breaks.py) ──────
 
 
-def _protected_block_minutes(config, now_min, eod_min):
-    """Sum protected-block minutes between now and EOD."""
-    total = 0
-    for block in config.get("protected_blocks", []):
-        b_start = parse_hhmm(block.get("start"))
-        b_end = parse_hhmm(block.get("end"))
-        if b_start is None or b_end is None:
-            continue
-        # Clip to [now, eod]
-        clip_start = max(b_start, now_min)
-        clip_end = min(b_end, eod_min)
-        if clip_start < clip_end:
-            total += clip_end - clip_start
-    return total
+def _user_routine():
+    try:
+        root = Path(os.environ.get("WPL_ROOT") or (Path.home() / ".workplanner"))
+        return json.loads((root / "user.json").read_text()).get("protected_blocks")
+    except (OSError, ValueError, AttributeError):
+        return None
 
 
-def _find_block_insert_position(tasks, block_start_min, block_end_min=None):
-    """Determine the task index where a protected block separator should be inserted.
-
-    A block that has already ended is anchored by recorded times: it goes
-    before the first task started at or after its end, else before the
-    remaining (not-done) work. Projecting from estimates would keep moving
-    a past block as the day goes on (issue #2).
-
-    A current or upcoming block walks forward through tasks, accumulating
-    wall-clock time from started_at of the first in_progress task (or
-    current time for pending tasks). The block goes between the last task
-    that finishes before the block and the first that finishes after.
-    """
-    now_min = datetime.now().hour * 60 + datetime.now().minute
-    if block_end_min is not None and block_end_min <= now_min:
-        for i, t in enumerate(tasks):
-            started = parse_hhmm(t.get("started_at"))
-            if started is not None and started >= block_end_min:
-                return i
-        for i, t in enumerate(tasks):
-            if t.get("status") != "done":
-                return i
-        return len(tasks)
-
-    # Insert before the first pending task whose cumulative start would
-    # fall after the block start time.
-    cursor = now_min
-    for i, t in enumerate(tasks):
-        status = t.get("status", "pending")
-        if status == "done":
-            # Done tasks are in the past, skip
-            continue
-        if status == "in_progress":
-            # Current task — its start is known
-            started = parse_hhmm(t.get("started_at"))
-            if started is not None:
-                cursor = started + (t.get("estimate_min") or 0)
-            else:
-                cursor = now_min + (t.get("estimate_min") or 0)
-            if cursor > block_start_min:
-                return i
-            continue
-        # pending / blocked / deferred
-        if cursor >= block_start_min:
-            return i
-        cursor += t.get("estimate_min") or 0
-        if cursor > block_start_min:
-            return i
-    return len(tasks)
+def _day_breaks(session, config):
+    """The session's breaks (#94). A session from before breaks were stored shows today's routine, placed
+    by the same rule the CLI uses, without writing anything."""
+    if "breaks" in session:
+        return session["breaks"]
+    now = datetime.now()
+    entries = breaks.routine(_user_routine(), config.get("protected_blocks"), breaks.DAYS[now.weekday()])
+    virtual = []
+    breaks.materialise(virtual, session.get("tasks", []), entries, now.hour * 60 + now.minute)
+    return virtual
 
 
 def _block_separator(block):
     emoji = block.get("emoji", "")
     prefix = f" {emoji}" if emoji else ""
+    taken = " \u2713" if block.get("source") == "taken" else ""
     return (f"──{prefix} {block.get('start', '')}–{block.get('end', '')} "
-            f"{block.get('label', '')} ──")
+            f"{block.get('label', '')}{taken} ──")
 
 
 # ── Task rendering ───────────────────────────────────────────────────
@@ -680,19 +635,12 @@ def render(session, config=None, idle_periods=None):
 
     lines = [header, "\u2500" * 29]
 
-    # Determine protected block insert positions. A position may hold
-    # several blocks, and a position that lands on a sub-task moves to the
-    # next top-level task, since separators render between top-level rows.
-    protected_blocks = config.get("protected_blocks", [])
-    block_inserts = {}  # task_index -> [block info, ...] in start order
-    for block in sorted(protected_blocks, key=lambda b: parse_hhmm(b.get("start")) or 0):
-        b_start = parse_hhmm(block.get("start"))
-        if b_start is None:
-            continue
-        pos = _find_block_insert_position(tasks, b_start, parse_hhmm(block.get("end")))
-        while pos < len(tasks) and get_parent_id(tasks[pos]) is not None:
-            pos += 1
-        block_inserts.setdefault(pos, []).append(block)
+    # Breaks sit in front of top-level tasks (#94): `wpl break` refuses a
+    # sub-task, and a task leaving its place hands its breaks to the next.
+    day_breaks = _day_breaks(session, config)
+    block_inserts = {}  # task_index -> [break, ...] in start order (#94: stored positions, not guessed)
+    for pos, items in breaks.by_position(tasks, day_breaks).items():
+        block_inserts[len(tasks) if pos == "end" else pos] = items
 
     # Group tasks: parent/child via 'parent' field
     parent_children = {}
@@ -767,7 +715,7 @@ def render(session, config=None, idle_periods=None):
     raw_time_left = max(0, eod_min - now_min) if eod_min else 0
 
     # Subtract protected blocks that fall between now and EOD
-    protected_min = _protected_block_minutes(config, now_min, eod_min or 0)
+    protected_min = breaks.minutes_ahead(day_breaks, now_min, eod_min or 0)
     time_left = max(0, raw_time_left - protected_min)
 
     remaining_str = fmt_duration(remaining_min) if remaining_min > 0 else "0m"

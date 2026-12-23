@@ -43,6 +43,12 @@ Eight skills handle distinct phases of the day:
 
 **Worksheets** turn a pre-planned task into a local page laid out as rounds. In your rounds you pick options, edit drafts, tick what may go ahead and leave notes, then send the round from the page; in Claude's rounds you review its plan, press Go ahead, and can send notes while it works. Claude edits only a small spec file (`worksheet.json`) and drives the page with `bin/worksheet.py` (`new`, `wait`, `status`, `next`, `actions`, `close`). It is served on 127.0.0.1 only, uses no external assets, and a closed worksheet is a read-only file. Example spec: [`docs/examples/worksheet-example.json`](docs/examples/worksheet-example.json).
 
+### Breaks
+
+A routine you keep every day (a lunch, a care routine) goes in `protected_blocks`, in `user.json` for every profile or in a profile's `config.json` for that context only, with optional `"days": ["mon", …]`. Each morning `/start` places the day's breaks in the list where you'd reach them doing the tasks in order. A break is something to observe, not to check off: it shows as a divider with its own time (`── 🍽 12:00–12:30 Lunch ──`).
+
+The list is a recommended order, so a break's place is an estimate. Starting a task directly above or below a break moves the break to the right side of it: after the task if you start before the break's midpoint, before it otherwise. A lunch at 12:00–12:30 therefore hops past tasks you start before 12:15 and stays put after that. Breaks ahead of you come off the time budget. `wpl break add | move | remove` handles one-off breaks and corrections (issue #94).
+
 ### CLI
 
 Task transitions during the day go through the `wpl` CLI:

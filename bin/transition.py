@@ -1903,9 +1903,11 @@ def cmd_switch(args):
             prev_task["status"] = "pending"
             paused_tid = tid(prev_idx)
 
+    moved_breaks = ""
     if task["status"] == "pending":
         task["status"] = "in_progress"
         task["started_at"] = now_hhmm()
+        moved_breaks = _breaks_on_start(session, task)
 
     # Reclaim: switching to a dispatched task clears the flag. --no-pause
     # only governs the previously current task (issue #47).
@@ -1921,6 +1923,7 @@ def cmd_switch(args):
         line += f" (~{task['estimate_min']}m)"
     if task.get("dispatched"):
         line += " (dispatched)"
+    line += moved_breaks
     if paused_tid:
         line += f". {paused_tid} paused."
     elif prev_idx is not None and prev_idx != target:
@@ -1949,6 +1952,7 @@ def cmd_move(args):
     # Pop from source, then insert at dest (the desired final position).
     # No dest adjustment needed — parse_position returns the target index
     # the user wants the task to land at.
+    breaks.task_leaving(session.get("breaks", []), tasks, task.get("uid"))
     refs = parent_refs(tasks)
     moved = tasks.pop(source)
     dest = min(dest, len(tasks))
@@ -2000,6 +2004,7 @@ def cmd_remove(args):
 
     title = task["title"]
     removed_snapshot = dict(task)
+    breaks.task_leaving(session.get("breaks", []), tasks, task.get("uid"))
     refs = parent_refs(tasks)
     tasks.pop(target)
     reindex_parents(tasks, refs)
@@ -2160,9 +2165,11 @@ def cmd_dispatch(args):
     session = load_session()
     target, task = parse_task_target(args.target, session)
 
+    moved_breaks = ""
     if task["status"] == "pending":
         task["status"] = "in_progress"
         task["started_at"] = now_hhmm()
+        moved_breaks = _breaks_on_start(session, task)
     elif task["status"] != "in_progress":
         fail(f"{tid(target)} is {task['status']}, can't dispatch.")
 
@@ -2171,7 +2178,7 @@ def cmd_dispatch(args):
     save_session(session)
     render()
 
-    human = f"\u21c4 {tid(target)} dispatched \u2014 {task['title']}"
+    human = f"\u21c4 {tid(target)} dispatched \u2014 {task['title']}{moved_breaks}"
     emit_mutation("dispatch", session, affected=[(target, task)],
                   config=load_config(), human_line=human)
 
@@ -2219,6 +2226,7 @@ def _move_task_to_backlog(session, idx, target_date=None, not_before=None, deadl
     # Remove from session
     cur_idx = session.get("current_task_index")
     refs = parent_refs(tasks)
+    breaks.task_leaving(session.get("breaks", []), tasks, tasks[idx].get("uid"))
     tasks.pop(idx)
     reindex_parents(tasks, refs)
     if cur_idx is not None:
@@ -2764,6 +2772,7 @@ _ADDENDA_KEY_RE = re.compile(
 # One definition, shared with the SessionStart hook's context builder.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from session_context import DEFAULT_AUTHORIZATION  # noqa: E402
+import breaks  # noqa: E402  (issue #94)
 
 
 def _profile_file(config_key):
@@ -3366,6 +3375,157 @@ def cmd_config(args):
 # ── CLI ──────────────────────────────────────────────────────────────
 
 
+# ── Breaks (issue #94) ───────────────────────────────────────────────
+
+def _now_min():
+    n = now_local()
+    return n.hour * 60 + n.minute
+
+
+def _todays_routine(config=None):
+    """The person's routine (user.json) and this profile's (config.json), for today's weekday."""
+    config = config if config is not None else load_config()
+    weekday = breaks.DAYS[now_local().weekday()]
+    return breaks.routine(load_user_json().get("protected_blocks"), config.get("protected_blocks"), weekday)
+
+
+def _session_breaks(session):
+    """The session's breaks, materialising today's routine the first time a session is touched for breaks."""
+    if "breaks" not in session:
+        session["breaks"] = []
+        breaks.materialise(session["breaks"], session.get("tasks", []), _todays_routine(), _now_min())
+    return session["breaks"]
+
+
+def _breaks_on_start(session, task):
+    """Starting a task next to a break moves the break to the side its midpoint says (issue #94).
+    Returns a sentence for the command's output when a break moved, else ""."""
+    if not session.get("breaks") and not _todays_routine():
+        return ""
+    bs = _session_breaks(session)
+    moved = breaks.reposition(bs, session.get("tasks", []), task.get("uid"), _now_min())
+    index = {t.get("uid"): i for i, t in enumerate(session.get("tasks", []))}
+    out = []
+    for bid, _old, new in moved:
+        b = next(x for x in bs if x.get("id") == bid)
+        side = "after" if new != task.get("uid") else "before"
+        out.append(f"{b['label']} ({bid}) moved {side} {tid(index[task.get('uid')])}")
+    return (" " + "; ".join(out) + ".") if out else ""
+
+
+def _duration_arg(value):
+    """15m, 1h, 1h30m or a bare number of minutes."""
+    import re as _re
+    m = _re.fullmatch(r"\s*(?:(\d+)h)?\s*(?:(\d+)m?)?\s*", str(value))
+    if not m or not (m.group(1) or m.group(2)):
+        raise argparse.ArgumentTypeError(f"expected a duration like 15m or 1h30m, got {value!r}")
+    mins = int(m.group(1) or 0) * 60 + int(m.group(2) or 0)
+    if mins <= 0:
+        raise argparse.ArgumentTypeError("a break needs a duration above zero")
+    return mins
+
+
+def _break_position(session, args, start, end):
+    """Where a break goes: --before/--after a task, --end, or by its time (the placing rule)."""
+    tasks = session.get("tasks", [])
+    if getattr(args, "end", False):
+        return None
+    if getattr(args, "before", None):
+        uid = parse_task_target(args.before, session)[1].get("uid")
+        if uid not in [t.get("uid") for t in breaks.top_level(tasks)]:
+            fail("--before needs a top-level task (a sub-task sits under its parent).")
+        return uid
+    if getattr(args, "after", None):
+        uid = parse_task_target(args.after, session)[1].get("uid")
+        tops = [t.get("uid") for t in breaks.top_level(tasks)]
+        if uid not in tops:
+            fail("--after needs a top-level task (a sub-task sits under its parent).")
+        i = tops.index(uid)
+        return tops[i + 1] if i + 1 < len(tops) else None
+    return breaks.place(tasks, start, end, _now_min(), extra=session.get("breaks", []))
+
+
+def _find_break(session, bid):
+    for b in _session_breaks(session):
+        if b.get("id") == bid:
+            return b
+    fail(f"No break {bid}. `wpl break list` shows them.")
+
+
+def _break_line(b, tasks):
+    index = {t.get("uid"): i for i, t in enumerate(tasks)}
+    where = f"before {tid(index[b['before']])}" if b.get("before") in index else "at the end"
+    taken = " (taken)" if b.get("source") == "taken" else ""
+    return f"{b['id']}  {b['start']}\u2013{b['end']}  {b.get('emoji', '')}{' ' if b.get('emoji') else ''}{b['label']}{taken}  [{where}, {b.get('source', 'added')}]"
+
+
+def cmd_break(args):
+    """Breaks in the day's list: list, routine, add, move, remove (issue #94)."""
+    session = load_session()
+    tasks = session.get("tasks", [])
+    action = args.break_action or "list"
+    if action == "list":
+        bs = session.get("breaks")
+        if bs is None:  # not placed yet: show where the routine would go, without writing it
+            bs = []
+            breaks.materialise(bs, tasks, _todays_routine(), _now_min())
+        print("\n".join(_break_line(b, tasks) for b in sorted(bs, key=lambda b: b["start"])) or "No breaks today.")
+        return
+    if action == "routine":
+        had = "breaks" in session
+        bs = _session_breaks(session)
+        added = [] if not had else breaks.materialise(bs, tasks, _todays_routine(), _now_min())
+        if not had:
+            added = [b for b in bs if b.get("source") == "routine"]
+        save_session(session)
+        render()
+        human = (f"\u2015 Routine placed: {', '.join(b['label'] for b in added)}." if added
+                 else "\u2015 Today's routine is already in the list.")
+        emit_mutation("break", session, config=load_config(), human_line=human)
+        return
+    if action == "add":
+        if args.taken and not args.at and args.minutes:
+            start = breaks.fmt(_now_min() - args.minutes)  # "I just took my break": it ended now
+        else:
+            start = args.at or now_hhmm()
+        smin = breaks.hhmm(start)
+        end = breaks.fmt(smin + (args.minutes if args.minutes else breaks.hhmm(args.until) - smin))
+        if breaks.hhmm(end) <= smin:
+            fail("A break needs to end after it starts.")
+        bs = _session_breaks(session)
+        b = {"id": breaks.new_id(bs), "label": args.label, "start": start, "end": end,
+             "source": "taken" if args.taken else "added",
+             "before": (breaks.first_unfinished(tasks) if args.taken and not (args.before or args.after or args.end)
+                        else _break_position(session, args, start, end))}
+        if args.emoji:
+            b["emoji"] = args.emoji
+        bs.append(b)
+        save_session(session)
+        render()
+        emit_mutation("break", session, config=load_config(), human_line="\u2015 " + _break_line(b, tasks))
+        return
+    if action == "move":
+        b = _find_break(session, args.id)
+        if args.at:
+            length = breaks.hhmm(b["end"]) - breaks.hhmm(b["start"])
+            b["start"], b["end"] = args.at, breaks.fmt(breaks.hhmm(args.at) + length)
+        if args.before or args.after or args.end:
+            b["before"] = _break_position(session, args, b["start"], b["end"])
+        if args.taken:
+            b["source"] = "taken"
+        save_session(session)
+        render()
+        emit_mutation("break", session, config=load_config(), human_line="\u2015 " + _break_line(b, tasks))
+        return
+    if action == "remove":
+        b = _find_break(session, args.id)
+        session["breaks"].remove(b)
+        save_session(session)
+        render()
+        emit_mutation("break", session, config=load_config(), human_line=f"\u2015 Removed {b['id']} {b['label']}.")
+        return
+
+
 def _looks_like_task_target(token):
     """True iff `token` plausibly names a task (tN or 8-char hex uid).
 
@@ -3539,6 +3699,33 @@ def build_parser():
     p_dispatch = sub.add_parser("dispatch", help="Mark a task as dispatched to another session.")
     p_dispatch.add_argument("target", help="Task ID (t3) or 0-based index (2).")
 
+    p_break = sub.add_parser("break", help="Breaks in the day's list: list, routine, add, move, remove (#94).")
+    break_sub = p_break.add_subparsers(dest="break_action")
+    break_sub.add_parser("list", help="Today's breaks, in time order.")
+    break_sub.add_parser("routine", help="Place today's routine (user.json and profile protected_blocks).")
+
+    def _where(p):
+        g = p.add_mutually_exclusive_group()
+        g.add_argument("--before", help="Put it before this task (t3).")
+        g.add_argument("--after", help="Put it after this task (t3).")
+        g.add_argument("--end", action="store_true", help="Put it at the end of the list.")
+        p.add_argument("--taken", action="store_true", help="Record it as taken.")
+
+    p_badd = break_sub.add_parser("add", help="Add a break for today (default: placed by its time).")
+    p_badd.add_argument("label")
+    p_badd.add_argument("--at", type=hhmm_arg, help="Start time, HH:MM (default: now).")
+    dur = p_badd.add_mutually_exclusive_group(required=True)
+    dur.add_argument("--for", dest="minutes", type=_duration_arg, help="Duration: 15m, 1h, 1h30m.")
+    dur.add_argument("--until", type=hhmm_arg, help="End time, HH:MM.")
+    p_badd.add_argument("--emoji")
+    _where(p_badd)
+    p_bmove = break_sub.add_parser("move", help="Move a break in the list and/or in time.")
+    p_bmove.add_argument("id", help="Break id (b1).")
+    p_bmove.add_argument("--at", type=hhmm_arg, help="New start time; the duration stays.")
+    _where(p_bmove)
+    p_brm = break_sub.add_parser("remove", help="Remove a break from today's list.")
+    p_brm.add_argument("id", help="Break id (b1).")
+
     p_backlog = sub.add_parser("backlog", help="Manage the backlog (future/long-term tasks).")
     p_backlog.add_argument("title", nargs="*", help="Task title (for adding new items).")
     p_backlog.add_argument("--est", type=int, default=None, help="Estimate in minutes (default when adding: 30; unchanged when editing).")
@@ -3696,6 +3883,7 @@ DISPATCH = {
     "move": cmd_move,
     "switch": cmd_switch,
     "dispatch": cmd_dispatch,
+    "break": cmd_break,
     "backlog": cmd_backlog,
     "reckon": cmd_reckon,
     "status": cmd_status,
