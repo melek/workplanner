@@ -203,6 +203,20 @@ def test_switch_applies_the_rule():
     assert _session(prof)["breaks"][0]["before"] == "t3"  # started before its midpoint: the break goes after t2
 
 
+def test_switch_says_when_it_moved_a_break():
+    now = datetime.now(timezone.utc)
+    if now.hour < 2 or now.hour >= 22:
+        print("  (skipped near midnight)")
+        return
+    base, env, prof, _ = setup(eight_tasks(30))
+    s = _session(prof)
+    s["breaks"] = [{"id": "b1", "label": "Later", "start": hm(now + timedelta(minutes=60)),
+                    "end": hm(now + timedelta(minutes=90)), "source": "routine", "before": "t2"}]
+    (prof / "session" / "current-session.json").write_text(json.dumps(s))
+    out = _ok(base, env, "switch", "t2")
+    assert "Later (b1) moved after t2" in out, out
+
+
 def test_the_dashboard_shows_breaks_where_they_are_stored():
     base, env, prof, wpl_root = setup(eight_tasks(30))
     s = _session(prof)

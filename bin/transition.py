@@ -1903,10 +1903,11 @@ def cmd_switch(args):
             prev_task["status"] = "pending"
             paused_tid = tid(prev_idx)
 
+    moved_breaks = ""
     if task["status"] == "pending":
         task["status"] = "in_progress"
         task["started_at"] = now_hhmm()
-        _breaks_on_start(session, task)
+        moved_breaks = _breaks_on_start(session, task)
 
     # Reclaim: switching to a dispatched task clears the flag. --no-pause
     # only governs the previously current task (issue #47).
@@ -1922,6 +1923,7 @@ def cmd_switch(args):
         line += f" (~{task['estimate_min']}m)"
     if task.get("dispatched"):
         line += " (dispatched)"
+    line += moved_breaks
     if paused_tid:
         line += f". {paused_tid} paused."
     elif prev_idx is not None and prev_idx != target:
@@ -2163,10 +2165,11 @@ def cmd_dispatch(args):
     session = load_session()
     target, task = parse_task_target(args.target, session)
 
+    moved_breaks = ""
     if task["status"] == "pending":
         task["status"] = "in_progress"
         task["started_at"] = now_hhmm()
-        _breaks_on_start(session, task)
+        moved_breaks = _breaks_on_start(session, task)
     elif task["status"] != "in_progress":
         fail(f"{tid(target)} is {task['status']}, can't dispatch.")
 
@@ -2175,7 +2178,7 @@ def cmd_dispatch(args):
     save_session(session)
     render()
 
-    human = f"\u21c4 {tid(target)} dispatched \u2014 {task['title']}"
+    human = f"\u21c4 {tid(target)} dispatched \u2014 {task['title']}{moved_breaks}"
     emit_mutation("dispatch", session, affected=[(target, task)],
                   config=load_config(), human_line=human)
 
@@ -3395,10 +3398,19 @@ def _session_breaks(session):
 
 
 def _breaks_on_start(session, task):
-    """Starting a task next to a break moves the break to the side its midpoint says (issue #94)."""
+    """Starting a task next to a break moves the break to the side its midpoint says (issue #94).
+    Returns a sentence for the command's output when a break moved, else ""."""
     if not session.get("breaks") and not _todays_routine():
-        return
-    breaks.reposition(_session_breaks(session), session.get("tasks", []), task.get("uid"), _now_min())
+        return ""
+    bs = _session_breaks(session)
+    moved = breaks.reposition(bs, session.get("tasks", []), task.get("uid"), _now_min())
+    index = {t.get("uid"): i for i, t in enumerate(session.get("tasks", []))}
+    out = []
+    for bid, _old, new in moved:
+        b = next(x for x in bs if x.get("id") == bid)
+        side = "after" if new != task.get("uid") else "before"
+        out.append(f"{b['label']} ({bid}) moved {side} {tid(index[task.get('uid')])}")
+    return (" " + "; ".join(out) + ".") if out else ""
 
 
 def _duration_arg(value):
