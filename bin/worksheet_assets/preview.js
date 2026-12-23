@@ -81,7 +81,7 @@ function restore(a,on){
     const t=best||d;window.scrollBy(0,t.getBoundingClientRect().top-y+(best&&+best.dataset.line===a.line?Math.min(a.delta,t.offsetHeight):0))}
   else{const tops=lineTops(a.ta);window.scrollBy(0,a.ta.getBoundingClientRect().top+(tops[a.line]||0)-y+Math.min(a.delta,20))}
 }
-const grow=t=>{t.style.height='auto';t.style.height=(t.scrollHeight+2)+'px'};
+const grow=t=>{const y=window.scrollY;t.style.height='auto';t.style.height=(t.scrollHeight+2)+'px';if(window.scrollY!==y)window.scrollTo(0,y)};
 let on=false;
 function setMode(v,keep=true){
   const a=keep?anchor(on):null;on=v;
