@@ -27,7 +27,8 @@ Spec (worksheet.json): {"title", "intro", "footer", "rounds": [round, ...]}, Mar
 A choice's "rec" is preselected and marked, and answers left at their untouched default are flagged on the
 page and in `wait`; on a severity "high" step the recommendation is shown but not preselected.
 Sending a round is the person's approval for what its "sends" text says. Drafts that depend on a round's
-answers belong in the next round. Notes on any step are messages to the assistant: read them first.
+answers belong in the next round. Notes on any step, and the "Message for Claude" box on each send card (printed first by `wait`), are messages
+to the assistant: read them first. Options are the person's lines ("I'll merge it", "Claude merges it").
 """
 from __future__ import annotations
 
@@ -307,8 +308,11 @@ def render(d: Path, closed: bool = False, summary: list | None = None) -> str:
             else:
                 label, extra = "Send notes to Claude", " data-notes"
                 text = "Notes on these steps reach Claude while it works. The page stays open, and you can send more."
-            body += (f'<div class="send"><button type="button" id="send"{extra} data-round="{i}">{label}</button>'
-                     f'<div><span id="missing"></span><p>{text}</p></div></div>')
+            msg = E(st.get(f"_msg_{i}", ""))
+            body += (f'<div class="send"><div class="sendrow"><button type="button" id="send"{extra} data-round="{i}">{label}</button>'
+                     f'<div><span id="missing"></span><p>{text}</p></div></div>'
+                     f'<details class="msg"{" open" if msg else ""}><summary>Message for Claude</summary>'
+                     f'<textarea id="_msg_{i}" rows="2" placeholder="Anything not about one step: a new step, a change of plan, a question">{msg}</textarea></details></div>')
         label = {"done": md(p["done"].get(str(i), "Done")),
                  "now": "Your turn" if r["who"] == "person" else "Your turn: review the plan" if plan else "Claude is working on this",
                  "later": f"Opens after round {i - 1}"}[status]
@@ -402,6 +406,8 @@ def _values(step: dict, st: dict) -> dict:
 def answers(d: Path, rnd: int) -> str:
     """A round's answers, readable: choices by label, drafts in full, ticks and notes."""
     st, lines = state(d), []
+    if st.get(f"_msg_{rnd}", "").strip():
+        lines.append("MESSAGE: " + st[f"_msg_{rnd}"].strip())
     for step in _round(d, rnd)["steps"]:
         got = []
         defaults = {f["choice"] for f in step.get("fields", []) if "choice" in f
@@ -594,7 +600,7 @@ h2{font-size:17px;margin:0 0 6px;display:flex;gap:10px;align-items:center}.n{bac
 .note{margin-top:10px}.note.has summary{color:var(--accent);font-weight:600}
 code{background:var(--card);padding:0 4px;border-radius:3px;font-size:13px}pre{white-space:pre-wrap;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px;font-size:13px;margin:6px 0}
 button{font:inherit;font-size:13px;padding:4px 10px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--fg);cursor:pointer}button:disabled{opacity:.5;cursor:default}
-.send{display:flex;gap:14px;align-items:center;border:2px solid var(--accent);border-radius:10px;padding:12px 16px}.send p{margin:0;color:var(--muted);font-size:14px}.send button{background:var(--accent);border-color:var(--accent);color:#fff;font-size:15px;padding:8px 16px;flex:none}
+.send{border:2px solid var(--accent);border-radius:10px;padding:12px 16px}.sendrow{display:flex;gap:14px;align-items:center}.msg{margin-top:10px}.msg summary{cursor:pointer;font-size:13px;color:var(--accent);font-weight:600}.send p{margin:0;color:var(--muted);font-size:14px}.send button{background:var(--accent);border-color:var(--accent);color:#fff;font-size:15px;padding:8px 16px;flex:none}
 .closed{border-left:4px solid var(--ok)}.closed ul{margin:4px 0 0 18px;padding:0}.when{margin-left:auto;color:var(--muted);font-size:13px;font-weight:400}
 input:disabled,textarea:disabled{opacity:1}
 @media (prefers-color-scheme:dark){.n,.send button{color:#10131c}}
@@ -609,7 +615,7 @@ const grow=t=>{t.style.height='auto';t.style.height=(t.scrollHeight+2)+'px'};
 const touched={};const collect=()=>{const s={};if(cur)$$(FIELDS,cur).forEach(i=>s[i.id]=isCheck(i)?i.checked:i.value);Object.keys(touched).forEach(k=>s['_touched_'+k]=true);return s};
 function missing(){if(!cur)return [];const m=[];$$('section',cur).forEach(s=>{const n=s.querySelector('.n').textContent;
  if($$('.choice',s).some(c=>!c.querySelector('input:checked'))||$$('.confirm input',s).some(c=>!c.checked))m.push(n)});return m}
-const isNotes=send&&'notes' in send.dataset,notes=()=>cur?$$('.note textarea',cur).map(n=>n.value.trim()).join('\n'):'';let sentNotes='';
+const isNotes=send&&'notes' in send.dataset,notes=()=>cur?$$('.note textarea,.msg textarea',cur).map(n=>n.value.trim()).join('\n'):'';let sentNotes='';
 function render(){if(isNotes)send.disabled=!notes().trim()||notes()===sentNotes;else if(send){const m=missing();send.disabled=m.length>0;document.getElementById('missing').textContent=m.length?'Still to answer: step '+m.join(', '):''}
  $$('.note').forEach(d=>d.classList.toggle('has',!!d.querySelector('textarea')?.value.trim()))}
 const post=(u,b)=>fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});

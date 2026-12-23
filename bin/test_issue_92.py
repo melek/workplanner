@@ -147,6 +147,14 @@ def test_untouched_defaults_are_marked_and_reported():
     assert "scope = Both" in ws.answers(d, 1) and "default, not changed" not in ws.answers(d, 1)
 
 
+def test_the_send_card_has_a_message_box_and_wait_shows_it_first():
+    d = folder()
+    ws.build(d)
+    assert 'id="_msg_1"' in (d / "WORKSHEET.html").read_text()
+    (d / "state.json").write_text(json.dumps({"_msg_1": "Add a step to update the docs."}))
+    assert ws.answers(d, 1).startswith("MESSAGE: Add a step to update the docs.")
+
+
 # --- the cycle ---
 
 def test_next_records_the_result_and_opens_the_next_round():

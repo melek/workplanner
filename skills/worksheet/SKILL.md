@@ -27,9 +27,10 @@ A worksheet is a local page for one task, laid out as rounds. In the person's ro
 
 ## Rules
 
-- **Sending a round is the person's go** for what that round's `sends` text says, including posts on steps they ticked Ready. Say exactly what it covers. Nothing else is approved by it.
+- **Sending a round is the person's go** for what that round's `sends` text says, including posts on steps they ticked Ready. Say exactly what it covers. Nothing else is approved by it. When the round's choices lead to different outcomes, the `sends` text says what sending does for each ("Sending closes the worksheet; if you pick *Claude merges it*, Claude merges first").
 - **Drafts that depend on a round's answers go in the next round,** written after it's sent, not as its last card.
-- **Notes are messages.** A note on any step, or sent while Claude works, counts the same as a message in chat: read it before acting, and answer it on the page in the next round if it raises a question.
+- **Notes are messages.** A note on any step, the **Message for Claude** box on the send card, or a note sent while Claude works counts the same as a message in chat: read it before acting (`wait` prints the message first, as MESSAGE), add the steps it asks for, and answer it on the page in the next round if it raises a question.
+- **Who acts.** Prose on the page speaks to the person as "you". Options are the person's lines, so they read in the first person, like dialogue choices: "I'll review and merge it", "Claude merges it". Name Claude in the third person in options; never write "I" or "myself" for Claude.
 - **Recommend, don't decide.** A `rec` is preselected and marked; the page flags every answer still at its untouched default ("default, not changed"), and so does `wait`, so a clicked-through round is visible. Leave `rec` out when the answer must be the person's own. On a `severity: high` step the recommendation is shown but not preselected: the person has to choose. Use high only for steps that need a deliberate answer.
 - **Severity is for review worksheets,** where Claude judged a set of items and only some need the person: it orders their attention. A step-by-step task rarely needs it.
 - **Ticks.** `confirm` is a tick the round can't be sent without ("I read the diff"); `ready` is an optional approval of an action.
