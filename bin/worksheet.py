@@ -513,7 +513,8 @@ def serve(d: Path, port: int) -> None:
             if self.headers.get("Host") != f"127.0.0.1:{port}":
                 return self.out(403)
             if self.path == "/":
-                inject = (LOCK_JS % json.dumps(rev())).encode()
+                saved = json.dumps(state(d), ensure_ascii=False).replace("</", "<\\/")
+                inject = (f"<script>window.WS_SAVED={saved};</script>" + LOCK_JS % json.dumps(rev())).encode()
                 return self.out(200, page.read_bytes().replace(b"<body>", b"<body>" + inject, 1), "text/html; charset=utf-8")
             if self.path == "/state":
                 return self.out(200, statef.read_bytes() if statef.exists() else b"{}")
@@ -612,7 +613,9 @@ const $$=(q,r=document)=>[...r.querySelectorAll(q)];const FIELDS='input[id],text
 const cur=document.querySelector('.round.now'),saved=document.getElementById('saved'),send=document.getElementById('send');
 const isCheck=i=>i.type==='checkbox'||i.type==='radio';let timer=null,pending=Promise.resolve();
 const grow=t=>{const y=window.scrollY;t.style.height='auto';t.style.height=(t.scrollHeight+2)+'px';if(window.scrollY!==y)window.scrollTo(0,y)};
-const touched={};const collect=()=>{const s={};if(cur)$$(FIELDS,cur).forEach(i=>s[i.id]=isCheck(i)?i.checked:i.value);Object.keys(touched).forEach(k=>s['_touched_'+k]=true);return s};
+const touched={};
+const applySaved=s=>{if(!cur||!s)return;$$(FIELDS,cur).forEach(i=>{if(i.id in s){if(isCheck(i))i.checked=!!s[i.id];else i.value=s[i.id]}});Object.keys(s).forEach(k=>{if(k.startsWith('_touched_')){const f=k.slice(9);touched[f]=1;const u=cur.querySelector('.choice[data-field="'+f+'"] .untouched');if(u)u.style.display='none'}})};
+const collect=()=>{const s={};if(cur)$$(FIELDS,cur).forEach(i=>s[i.id]=isCheck(i)?i.checked:i.value);Object.keys(touched).forEach(k=>s['_touched_'+k]=true);return s};
 function missing(){if(!cur)return [];const m=[];$$('section',cur).forEach(s=>{const n=s.querySelector('.n').textContent;
  if($$('.choice',s).some(c=>!c.querySelector('input:checked'))||$$('.confirm input',s).some(c=>!c.checked))m.push(n)});return m}
 const isNotes=send&&'notes' in send.dataset,notes=()=>cur?$$('.note textarea,.msg textarea',cur).map(n=>n.value.trim()).join('\n'):'';let sentNotes='';
@@ -626,6 +629,7 @@ const plain=t=>t.replace(LK,'$1').replace(/\*\*([^*]+)\*\*/g,'$1').replace(/`([^
 const flash=(b,t)=>{const o=b.dataset.o||(b.dataset.o=b.textContent);b.textContent=t;setTimeout(()=>b.textContent=o,1200)};
 async function copy(b,t,r){try{if(r)await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([rich(t)],{type:'text/html'}),'text/plain':new Blob([plain(t)],{type:'text/plain'})})]);else await navigator.clipboard.writeText(t);flash(b,'Copied')}catch(e){flash(b,'Copy failed')}}
 (async()=>{
+applySaved(window.WS_SAVED);
 $$('.round:not(.now) input,.round:not(.now) textarea').forEach(i=>i.disabled=true);
 $$('.note').forEach(d=>{if(d.querySelector('textarea')?.value.trim())d.open=true});$$('textarea').forEach(grow);$$('details').forEach(d=>d.addEventListener('toggle',()=>$$('textarea',d).forEach(grow)));
 if(cur)$$(FIELDS,cur).forEach(i=>i.addEventListener(isCheck(i)?'change':'input',()=>{if(i.tagName==='TEXTAREA')grow(i);const fs=i.closest('.choice');if(fs){touched[fs.dataset.field]=1;const u=fs.querySelector('.untouched');if(u)u.style.display='none'}clearTimeout(timer);timer=setTimeout(()=>{pending=save()},300);render()}));
