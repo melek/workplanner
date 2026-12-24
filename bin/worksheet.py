@@ -611,7 +611,7 @@ JS = r"""
 const $$=(q,r=document)=>[...r.querySelectorAll(q)];const FIELDS='input[id],textarea[id]';
 const cur=document.querySelector('.round.now'),saved=document.getElementById('saved'),send=document.getElementById('send');
 const isCheck=i=>i.type==='checkbox'||i.type==='radio';let timer=null,pending=Promise.resolve();
-const grow=t=>{t.style.height='auto';t.style.height=(t.scrollHeight+2)+'px'};
+const grow=t=>{const y=window.scrollY;t.style.height='auto';t.style.height=(t.scrollHeight+2)+'px';if(window.scrollY!==y)window.scrollTo(0,y)};
 const touched={};const collect=()=>{const s={};if(cur)$$(FIELDS,cur).forEach(i=>s[i.id]=isCheck(i)?i.checked:i.value);Object.keys(touched).forEach(k=>s['_touched_'+k]=true);return s};
 function missing(){if(!cur)return [];const m=[];$$('section',cur).forEach(s=>{const n=s.querySelector('.n').textContent;
  if($$('.choice',s).some(c=>!c.querySelector('input:checked'))||$$('.confirm input',s).some(c=>!c.checked))m.push(n)});return m}
