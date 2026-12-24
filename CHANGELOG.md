@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-beta.14
+
+### Fixed
+
+- **Worksheet answers survive a reload or back-navigation (#100).** The server served the page as last built, so after leaving and coming back the fields showed stale drafts and defaults, and the next autosave overwrote the saved answers with them. The served page now carries the saved state and applies it before anything can save.
+- **Worksheet text fields no longer make the page jump while typing (#98).** Auto-growing a field briefly shortened the page and the browser clamped the scroll position; the position is now restored.
+
 ## 1.0.0-beta.13
 
 ### Added
