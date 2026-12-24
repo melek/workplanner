@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-beta.15
+
+### Fixed
+
+- **Worksheet text fields fit their text when the page gets wider (#103).** Fields were sized once on load, so a page laid out narrow at load (a tab opened from the terminal, a window resized later) kept them far taller than their text until typed in. They now refit whenever their width changes.
+
 ## 1.0.0-beta.14
 
 ### Fixed
