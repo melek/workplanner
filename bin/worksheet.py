@@ -613,6 +613,7 @@ const $$=(q,r=document)=>[...r.querySelectorAll(q)];const FIELDS='input[id],text
 const cur=document.querySelector('.round.now'),saved=document.getElementById('saved'),send=document.getElementById('send');
 const isCheck=i=>i.type==='checkbox'||i.type==='radio';let timer=null,pending=Promise.resolve();
 const grow=t=>{const y=window.scrollY;t.style.height='auto';t.style.height=(t.scrollHeight+2)+'px';if(window.scrollY!==y)window.scrollTo(0,y)};
+const refitOnWidth=ts=>{if(!window.ResizeObserver)return;const w=new WeakMap();const ro=new window.ResizeObserver(es=>es.forEach(e=>{const t=e.target,x=t.clientWidth,seen=w.has(t);if(w.get(t)!==x){w.set(t,x);if(seen)grow(t)}}));ts.forEach(t=>ro.observe(t))};
 const touched={};
 const applySaved=s=>{if(!cur||!s)return;$$(FIELDS,cur).forEach(i=>{if(i.id in s){if(isCheck(i))i.checked=!!s[i.id];else i.value=s[i.id]}});Object.keys(s).forEach(k=>{if(k.startsWith('_touched_')){const f=k.slice(9);touched[f]=1;const u=cur.querySelector('.choice[data-field="'+f+'"] .untouched');if(u)u.style.display='none'}})};
 const collect=()=>{const s={};if(cur)$$(FIELDS,cur).forEach(i=>s[i.id]=isCheck(i)?i.checked:i.value);Object.keys(touched).forEach(k=>s['_touched_'+k]=true);return s};
@@ -631,7 +632,7 @@ async function copy(b,t,r){try{if(r)await navigator.clipboard.write([new Clipboa
 (async()=>{
 applySaved(window.WS_SAVED);
 $$('.round:not(.now) input,.round:not(.now) textarea').forEach(i=>i.disabled=true);
-$$('.note').forEach(d=>{if(d.querySelector('textarea')?.value.trim())d.open=true});$$('textarea').forEach(grow);$$('details').forEach(d=>d.addEventListener('toggle',()=>$$('textarea',d).forEach(grow)));
+$$('.note').forEach(d=>{if(d.querySelector('textarea')?.value.trim())d.open=true});$$('textarea').forEach(grow);refitOnWidth($$('textarea'));$$('details').forEach(d=>d.addEventListener('toggle',()=>$$('textarea',d).forEach(grow)));
 if(cur)$$(FIELDS,cur).forEach(i=>i.addEventListener(isCheck(i)?'change':'input',()=>{if(i.tagName==='TEXTAREA')grow(i);const fs=i.closest('.choice');if(fs){touched[fs.dataset.field]=1;const u=fs.querySelector('.untouched');if(u)u.style.display='none'}clearTimeout(timer);timer=setTimeout(()=>{pending=save()},300);render()}));
 $$('.copy').forEach(b=>b.onclick=()=>copy(b,document.getElementById(b.dataset.for).value,'rich' in b.dataset));
 $$('.bar a').forEach(a=>a.onclick=()=>{document.querySelector(a.getAttribute('href')).open=true});
