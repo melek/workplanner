@@ -31,6 +31,7 @@ class DashboardTUI:
         self.running = True
         self.mtimes = {}
         self.last_minute = ""
+        self.refresh_failed = False
         self.old_termios = None
         self.idle_periods = []
         self.last_idle_fetch = 0
@@ -137,6 +138,9 @@ class DashboardTUI:
             paths = rd.get_paths()
             if paths is None:
                 return
+            config = rd.load_config()
+            # Alert detection uses the same positional task IDs as the CLI.
+            rd.assign_ids(session.get("tasks", []))
             idle_periods = self._fetch_idle_periods(session.get("date", ""))
             events = rd._load_events()
             new_events = rd._detect_alerts(session, events, idle_periods)
@@ -144,15 +148,17 @@ class DashboardTUI:
                 events.extend(new_events)
             events = rd._prune_expired(events)
             rd._save_events(events)
-            rendered = rd.render(session, idle_periods)
+            rendered = rd.render(session, config=config, idle_periods=idle_periods)
             dashboard_path = paths["dashboard"]
             dashboard_path.parent.mkdir(parents=True, exist_ok=True)
             tmp = str(dashboard_path) + ".tmp"
             with open(tmp, "w") as f:
                 f.write(rendered)
             os.rename(tmp, str(dashboard_path))
+            self.refresh_failed = False
         except Exception:
-            pass
+            # Keep the last view and retry on the next minute tick.
+            self.refresh_failed = True
 
     def _load_session(self):
         try:
@@ -167,7 +173,10 @@ class DashboardTUI:
                     self.session_cache = json.load(f)
                 self.session_mtime = mt
             return self.session_cache
-        except (OSError, Exception):
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError):
+            self.refresh_failed = True
             return None
 
     def _display(self):
@@ -198,6 +207,8 @@ class DashboardTUI:
         else:
             sys.stdout.write(f" {rd.DIM}any key: back{rd.RESET}")
 
+        if self.refresh_failed:
+            sys.stdout.write(f"  {rd.YELLOW}Refresh failed{rd.RESET}")
         sys.stdout.flush()
 
     def _terminal_width(self):
